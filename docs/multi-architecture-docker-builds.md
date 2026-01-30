@@ -66,7 +66,7 @@ RUN echo "**** aws ssm ****" && \
         exit 1; \
     fi && \
     curl "$SSM_URL" -o "/tmp/session-manager-plugin.deb" && \
-    dpkg -i "/tmp/session-manager-plugin.deb" && \
+    sudo dpkg -i "/tmp/session-manager-plugin.deb" && \
     rm -f "/tmp/session-manager-plugin.deb"
 ```
 
@@ -194,9 +194,10 @@ RUN curl "https://example.com/package-amd64.deb" -o package.deb
 RUN ARCH=$(uname -m) && curl "https://example.com/package-${ARCH}.deb"
 
 # Not handling all target platforms
-RUN if [ "$TARGETPLATFORM" = "linux/amd64" ]; then
-      # Only AMD64 case
+RUN if [ "$TARGETPLATFORM" = "linux/amd64" ]; then \
+        URL="..."; \
     fi
+# This leaves URL undefined for other platforms!
 ```
 
 ### ✅ Do This

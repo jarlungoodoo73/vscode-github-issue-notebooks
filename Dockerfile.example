@@ -91,7 +91,7 @@ RUN echo "**** Installing kubectl ****" && \
 RUN echo "**** Verifying installations ****" && \
     aws --version && \
     session-manager-plugin --version && \
-    code --version && \
+    which code && \
     kubectl version --client
 
 # Set a default command
