@@ -61,3 +61,19 @@ $vscode assignee:@me is:open label:freeze-slow-crash-leak
 $vscode assignee:@me is:open label:perf
 $vscode assignee:@me is:open label:perf-startup
 ```
+
+## Developer Documentation
+
+### Multi-Architecture Docker Builds
+
+For guidance on building Docker images that support multiple architectures (AMD64, ARM64, etc.), see our comprehensive guide:
+
+📖 [Multi-Architecture Docker Build Guide](./docs/multi-architecture-docker-builds.md)
+
+This guide covers:
+- Common pitfalls when building for multiple architectures
+- How to properly use Docker's `TARGETPLATFORM` argument
+- GitHub Actions workflow configuration for multi-arch builds
+- Real-world examples and debugging tips
+
+The guide was created in response to a [build failure in xpipe-webtop](https://github.com/xpipe-io/xpipe-webtop/actions/runs/20578223451/job/59099982309) that demonstrated architecture mismatch issues.
