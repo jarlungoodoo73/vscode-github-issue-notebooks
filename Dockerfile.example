@@ -1,0 +1,127 @@
+# Multi-Architecture Dockerfile Example
+# This Dockerfile demonstrates the correct way to handle architecture-specific
+# package installations to avoid the error:
+# "package architecture (amd64) does not match system (arm64)"
+
+FROM ubuntu:noble
+
+# IMPORTANT: Declare TARGETPLATFORM as a build argument
+# Docker automatically populates this when using buildx with multiple platforms
+ARG TARGETPLATFORM
+ARG BUILDPLATFORM
+ARG DEBIAN_FRONTEND="noninteractive"
+
+# Display build information for debugging
+RUN echo "Building on: $BUILDPLATFORM" && \
+    echo "Building for: $TARGETPLATFORM"
+
+# Install basic packages
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    wget \
+    unzip \
+    sudo && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# Example 1: AWS CLI (architecture-agnostic zip installer)
+# The AWS CLI v2 installer is architecture-agnostic for x86_64
+# For ARM64, AWS provides a specific installer
+RUN echo "**** Installing AWS CLI ****" && \
+    if [ "$TARGETPLATFORM" = "linux/amd64" ]; then \
+        AWS_URL="https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip"; \
+    elif [ "$TARGETPLATFORM" = "linux/arm64" ]; then \
+        AWS_URL="https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip"; \
+    else \
+        echo "Unsupported platform: $TARGETPLATFORM"; exit 1; \
+    fi && \
+    curl "$AWS_URL" -o "/tmp/awscliv2.zip" && \
+    unzip "/tmp/awscliv2.zip" -d "/tmp" && \
+    /tmp/aws/install && \
+    rm -rf "/tmp/aws" "/tmp/awscliv2.zip"
+
+# Example 2: AWS Session Manager Plugin (architecture-specific .deb packages)
+# This is the CORRECT way to handle the issue seen in xpipe-webtop
+# The error occurred because the code hardcoded ubuntu_64bit for all architectures
+RUN echo "**** Installing AWS Session Manager Plugin ****" && \
+    if [ "$TARGETPLATFORM" = "linux/amd64" ]; then \
+        SSM_URL="https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb"; \
+    elif [ "$TARGETPLATFORM" = "linux/arm64" ]; then \
+        SSM_URL="https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_arm64/session-manager-plugin.deb"; \
+    else \
+        echo "Unsupported platform: $TARGETPLATFORM"; exit 1; \
+    fi && \
+    curl "$SSM_URL" -o "/tmp/session-manager-plugin.deb" && \
+    dpkg -i "/tmp/session-manager-plugin.deb" && \
+    rm -f "/tmp/session-manager-plugin.deb"
+
+# Example 3: VS Code (architecture-specific downloads)
+RUN echo "**** Installing VS Code ****" && \
+    if [ "$TARGETPLATFORM" = "linux/amd64" ]; then \
+        VSCODE_URL="https://code.visualstudio.com/sha/download?build=stable&os=linux-deb-x64"; \
+    elif [ "$TARGETPLATFORM" = "linux/arm64" ]; then \
+        VSCODE_URL="https://code.visualstudio.com/sha/download?build=stable&os=linux-deb-arm64"; \
+    else \
+        echo "Unsupported platform: $TARGETPLATFORM"; exit 1; \
+    fi && \
+    wget -O /tmp/vscode.deb "$VSCODE_URL" && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends /tmp/vscode.deb && \
+    rm -f /tmp/vscode.deb && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# Example 4: kubectl (architecture-specific binaries)
+RUN echo "**** Installing kubectl ****" && \
+    KUBECTL_VERSION=$(curl -L -s https://dl.k8s.io/release/stable.txt) && \
+    if [ "$TARGETPLATFORM" = "linux/amd64" ]; then \
+        KUBECTL_URL="https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"; \
+    elif [ "$TARGETPLATFORM" = "linux/arm64" ]; then \
+        KUBECTL_URL="https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/arm64/kubectl"; \
+    else \
+        echo "Unsupported platform: $TARGETPLATFORM"; exit 1; \
+    fi && \
+    curl -LO "$KUBECTL_URL" && \
+    install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl && \
+    rm -f kubectl
+
+# Verify installations
+RUN echo "**** Verifying installations ****" && \
+    aws --version && \
+    session-manager-plugin --version && \
+    code --version && \
+    kubectl version --client
+
+# Set a default command
+CMD ["/bin/bash"]
+
+# ============================================================================
+# COMMON MISTAKES TO AVOID (as seen in xpipe-webtop failure):
+# ============================================================================
+#
+# ❌ WRONG - Hardcoded architecture in URL:
+# RUN curl "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb" -o "/tmp/session-manager-plugin.deb"
+#
+# ✅ CORRECT - Use TARGETPLATFORM to select appropriate URL:
+# RUN if [ "$TARGETPLATFORM" = "linux/amd64" ]; then 
+#       SSM_URL="...ubuntu_64bit..."; 
+#     else 
+#       SSM_URL="...ubuntu_arm64..."; 
+#     fi && curl "$SSM_URL" -o "/tmp/file.deb"
+#
+# ============================================================================
+# KEY POINTS:
+# ============================================================================
+# 1. Always declare ARG TARGETPLATFORM before using it
+# 2. Use conditional logic (if statements) to select architecture-specific URLs
+# 3. Test your Dockerfile with: docker buildx build --platform linux/amd64,linux/arm64
+# 4. Common architecture values:
+#    - linux/amd64 (x86_64)
+#    - linux/arm64 (aarch64)
+#    - linux/arm/v7
+# 5. Some packages use different naming conventions:
+#    - x86_64, amd64, x64, 64bit
+#    - aarch64, arm64, arm
+# ============================================================================
